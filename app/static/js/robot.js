@@ -12,24 +12,48 @@ const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)");
 const stage = document.getElementById("robot-stage");
 const canvas = document.getElementById("robot-canvas");
 
+const toggle = document.getElementById("robot-toggle");
+
 let robot = null;
 let loading = false;
 
-// Three.js (~700 КБ) грузим, только когда экран широкий.
+// Кнопка «Скрыть робота» в шапке: выбор запоминаем в браузере.
+// Скрытый робот не берёт вопросы — ответ показывается сразу (app.js не ждёт робота).
+let userHidden = false;
+try { userHidden = localStorage.getItem("robot-hidden") === "1"; } catch {}
+const showRobot = () => WIDE.matches && !userHidden;
+
+function updateToggle() {
+  if (!toggle) return;
+  toggle.setAttribute("aria-pressed", String(userHidden));
+  toggle.querySelector("span").textContent = userHidden ? "Показать робота" : "Скрыть робота";
+  toggle.title = userHidden ? "Робот будет приносить ответы" : "Без робота ответ появляется сразу";
+  if (stage) stage.classList.toggle("is-off", userHidden);
+}
+toggle?.addEventListener("click", () => {
+  userHidden = !userHidden;
+  try { localStorage.setItem("robot-hidden", userHidden ? "1" : "0"); } catch {}
+  updateToggle();
+  start();
+});
+updateToggle();
+
+// Three.js (~700 КБ) грузим, только когда экран широкий и робот не скрыт.
 async function start() {
   if (!stage || !canvas) return;
-  robot?.setActive(WIDE.matches);
-  if (robot || loading || !WIDE.matches) return;
+  robot?.setActive(showRobot());
+  if (robot || loading || !showRobot()) return;
   loading = true;
   try {
     const THREE = await import("three");
     const { RoundedBoxGeometry } = await import("/static/vendor/RoundedBoxGeometry.js");
     const { RoomEnvironment } = await import("/static/vendor/RoomEnvironment.js");
     robot = createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment);
-    robot.setActive(WIDE.matches);
+    robot.setActive(showRobot());
   } catch (err) {
     console.warn("Робот не загрузился, чат работает без него:", err);
     stage.hidden = true;
+    if (toggle) toggle.hidden = true;           // без 3D переключать нечего
   } finally {
     loading = false;
   }
@@ -481,7 +505,9 @@ function createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment) {
     return { left: c.x - width / 2, top: c.y - width * 0.31, width, height: width * 0.62 };
   }
   // from/to — прямоугольники {left, top, width, height}; карточка летит по дуге через верх.
-  function fly(text, kind, from, to, duration) {
+  // spread — карточка садится в левый верхний угол to, а её текст на подлёте гаснет:
+  // из этой пустой рамки ответ раскрывается вправо и вниз (app.js, unfold).
+  function fly(text, kind, from, to, duration, spread = false) {
     const el = document.createElement("div");
     el.className = `robot-fly robot-fly-${kind}`;
     el.textContent = text;
@@ -497,7 +523,16 @@ function createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment) {
       left: (from.left + to.left) / 2, width: (from.width + to.width) / 2,
       top: Math.min(from.top, to.top) - 90, height: (from.height + to.height) / 2,
     };
-    const anim = el.animate([at(from), at(mid), at(to)], { duration, easing: "cubic-bezier(.4,0,.2,1)" });
+    let frames = [at(from), at(mid), at(to)];
+    if (spread) {
+      const cs = getComputedStyle(el);
+      const look = { color: cs.color, borderColor: cs.borderColor, background: cs.backgroundColor, boxShadow: cs.boxShadow };
+      frames = [at(from), { ...at(mid), ...look }, {
+        transform: `translate(${to.left}px, ${to.top}px)`,    // левый верхний угол, без масштаба
+        color: "transparent", borderColor: "var(--border)", background: "var(--surface)", boxShadow: "none",
+      }];
+    }
+    const anim = el.animate(frames, { duration, easing: "cubic-bezier(.4,0,.2,1)" });
     return anim.finished.then(() => el.remove(), () => el.remove());
   }
 
@@ -558,7 +593,7 @@ function createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment) {
         const from = cardRect();
         card.visible = false;
         const target = r.target?.isConnected && !r.deliver.done ? r.target.getBoundingClientRect() : null;
-        if (target) fly(r.text, r.found ? "answer" : "empty", from, target, 800).then(() => r.deliver());
+        if (target) fly(r.text, r.found ? "answer" : "empty", from, target, 800, true).then(() => r.deliver());
         else r.deliver();
         setPose(r.found ? "present" : "shrug");                 // показывает обе руки
       }),
@@ -605,8 +640,11 @@ function createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment) {
 
   function showResult(detail) {
     if (!detail) return;
+    if (!active || queue.length === 0) {                       // робот скрыт или не занят этим вопросом
+      detail.deliver?.();
+      return;
+    }
     result = detail;
-    if (!active || queue.length === 0) detail.deliver?.();     // робот не занят этим вопросом
   }
 
   // ---------- Покадровая анимация ----------
@@ -732,10 +770,26 @@ function createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment) {
     search,
     result: showResult,
     setActive(on) {
+      if (on === active) return;
       active = on;
       clock.getDelta();
       renderer.setAnimationLoop(on ? frame : null);
-      if (!on && result?.deliver) result.deliver();   // окно сузили — ответ не должен «застрять»
+      if (!on) {
+        // робота скрыли или окно сузили: ответ не должен «застрять», а робот потом
+        // появится на своём месте в позе ожидания, а не посреди старого маршрута
+        result?.deliver?.();
+        result = null;
+        run([]);
+        flipping = false;
+        laughing = false;
+        folder.visible = false;
+        card.visible = false;
+        takeCardToHand();
+        bot.position.copy(HOME);
+        bot.rotation.y = 0;
+        setPose("idle");
+        canvas.style.cursor = "";
+      }
     },
   };
 }

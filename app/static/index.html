@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Помощник абитуриента ГУИМЦ</title>
   <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/style.css">
+  <!-- ?v=… — версия файлов: меняйте при правках, чтобы браузер не брал старые из кэша -->
+  <link rel="stylesheet" href="/static/css/style.css?v=2026-11-21b">
 </head>
 <body>
   <header class="header">
@@ -15,11 +16,19 @@
         <h1>Помощник абитуриента ГУИМЦ</h1>
         <p class="subtitle">Ответы из документов приёмной комиссии</p>
       </div>
-      <button type="button" class="btn-ghost btn-clear" id="clear-btn" disabled
-              title="Удалить все сообщения и вернуться к началу">
-        <svg class="icon icon-neon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>
-        Очистить
-      </button>
+      <div class="header-actions">
+        <!-- Скрыть/показать 3D-робота (только на широком экране; логика — в robot.js) -->
+        <button type="button" class="btn-ghost btn-robot" id="robot-toggle" aria-pressed="false"
+                title="Без робота ответ появляется сразу">
+          <svg class="icon icon-neon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>
+          <span>Скрыть робота</span>
+        </button>
+        <button type="button" class="btn-ghost btn-clear" id="clear-btn" disabled
+                title="Удалить все сообщения и вернуться к началу">
+          <svg class="icon icon-neon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>
+          Очистить
+        </button>
+      </div>
     </div>
   </header>
 
@@ -58,10 +67,10 @@
     <canvas id="robot-canvas"></canvas>
   </aside>
 
-  <script src="/static/js/app.js"></script>
+  <script src="/static/js/app.js?v=2026-11-21b"></script>
   <script type="importmap">
     { "imports": { "three": "/static/vendor/three.module.min.js" } }
   </script>
-  <script type="module" src="/static/js/robot.js"></script>
+  <script type="module" src="/static/js/robot.js?v=2026-11-21b"></script>
 </body>
 </html>
