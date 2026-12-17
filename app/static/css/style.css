@@ -250,7 +250,14 @@ mark {
 .btn-ghost:hover:not(:disabled) { border-color: var(--cyan); color: var(--text); }
 .btn-ghost:disabled { opacity: .4; cursor: not-allowed; }
 .btn-ghost:disabled .icon-neon { stroke: var(--text-muted); filter: none; }
-.btn-clear { margin-left: auto; flex: none; }
+.header-actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; }
+.btn-clear { flex: none; }
+/* «Скрыть робота» — только там, где робот вообще бывает (широкий экран) */
+.btn-robot { display: none; flex: none; }
+@media (min-width: 1280px) {
+  .btn-robot { display: inline-flex; }
+  .btn-robot[hidden] { display: none; }
+}
 .btn-copy.is-done { border-color: var(--cyan); color: var(--text); }
 
 .btn-neon {
@@ -327,7 +334,7 @@ mark {
     height: min(calc(100vh - 80px), calc((100vw - 820px) / 2 * 1.35));
     pointer-events: none;
   }
-  .robot-stage[hidden] { display: none; }
+  .robot-stage[hidden], .robot-stage.is-off { display: none; }   /* .is-off — «Скрыть робота» */
   /* холст ловит мышь (щекотка); сам робот решает, попал ли щелчок в него */
   .robot-stage canvas { display: block; width: 100%; height: 100%; pointer-events: auto; }
 }

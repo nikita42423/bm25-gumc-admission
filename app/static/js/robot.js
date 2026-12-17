@@ -12,24 +12,48 @@ const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)");
 const stage = document.getElementById("robot-stage");
 const canvas = document.getElementById("robot-canvas");
 
+const toggle = document.getElementById("robot-toggle");
+
 let robot = null;
 let loading = false;
 
-// Three.js (~700 КБ) грузим, только когда экран широкий.
+// Кнопка «Скрыть робота» в шапке: выбор запоминаем в браузере.
+// Скрытый робот не берёт вопросы — ответ показывается сразу (app.js не ждёт робота).
+let userHidden = false;
+try { userHidden = localStorage.getItem("robot-hidden") === "1"; } catch {}
+const showRobot = () => WIDE.matches && !userHidden;
+
+function updateToggle() {
+  if (!toggle) return;
+  toggle.setAttribute("aria-pressed", String(userHidden));
+  toggle.querySelector("span").textContent = userHidden ? "Показать робота" : "Скрыть робота";
+  toggle.title = userHidden ? "Робот будет приносить ответы" : "Без робота ответ появляется сразу";
+  if (stage) stage.classList.toggle("is-off", userHidden);
+}
+toggle?.addEventListener("click", () => {
+  userHidden = !userHidden;
+  try { localStorage.setItem("robot-hidden", userHidden ? "1" : "0"); } catch {}
+  updateToggle();
+  start();
+});
+updateToggle();
+
+// Three.js (~700 КБ) грузим, только когда экран широкий и робот не скрыт.
 async function start() {
   if (!stage || !canvas) return;
-  robot?.setActive(WIDE.matches);
-  if (robot || loading || !WIDE.matches) return;
+  robot?.setActive(showRobot());
+  if (robot || loading || !showRobot()) return;
   loading = true;
   try {
     const THREE = await import("three");
     const { RoundedBoxGeometry } = await import("/static/vendor/RoundedBoxGeometry.js");
     const { RoomEnvironment } = await import("/static/vendor/RoomEnvironment.js");
     robot = createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment);
-    robot.setActive(WIDE.matches);
+    robot.setActive(showRobot());
   } catch (err) {
     console.warn("Робот не загрузился, чат работает без него:", err);
     stage.hidden = true;
+    if (toggle) toggle.hidden = true;           // без 3D переключать нечего
   } finally {
     loading = false;
   }
@@ -616,8 +640,11 @@ function createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment) {
 
   function showResult(detail) {
     if (!detail) return;
+    if (!active || queue.length === 0) {                       // робот скрыт или не занят этим вопросом
+      detail.deliver?.();
+      return;
+    }
     result = detail;
-    if (!active || queue.length === 0) detail.deliver?.();     // робот не занят этим вопросом
   }
 
   // ---------- Покадровая анимация ----------
@@ -743,10 +770,26 @@ function createRobotScene(THREE, RoundedBoxGeometry, RoomEnvironment) {
     search,
     result: showResult,
     setActive(on) {
+      if (on === active) return;
       active = on;
       clock.getDelta();
       renderer.setAnimationLoop(on ? frame : null);
-      if (!on && result?.deliver) result.deliver();   // окно сузили — ответ не должен «застрять»
+      if (!on) {
+        // робота скрыли или окно сузили: ответ не должен «застрять», а робот потом
+        // появится на своём месте в позе ожидания, а не посреди старого маршрута
+        result?.deliver?.();
+        result = null;
+        run([]);
+        flipping = false;
+        laughing = false;
+        folder.visible = false;
+        card.visible = false;
+        takeCardToHand();
+        bot.position.copy(HOME);
+        bot.rotation.y = 0;
+        setPose("idle");
+        canvas.style.cursor = "";
+      }
     },
   };
 }
